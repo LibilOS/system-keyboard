@@ -1,0 +1,10 @@
+[Unit]
+Description=Teclado virtual de LibilOS
+ConditionEnvironment=WAYLAND_DISPLAY
+StartLimitIntervalSec=0
+
+[Service]
+Environment=LIBILOS_BASE=debian
+ExecStart=/usr/bin/libilos-keyboard
+Restart=on-failure
+RestartSec=1
