@@ -1,3 +1,9 @@
+libilos-keyboard (0.1.2) unstable; urgency=medium
+
+  * Evitar activar el teclado visible (externo) cuando llega Activate mientras el teclado está bloqueado.
+
+ -- LibilOS <libilos@localhost>  Tue, 29 Dec 2026 00:32:00 -0600
+
 libilos-keyboard (0.1.1) unstable; urgency=medium
 
   * Arranque condicionado a WAYLAND_DISPLAY desde la sesión, evitando fallos previos al compositor.

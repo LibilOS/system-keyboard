@@ -12,14 +12,14 @@ QtObject {
     property int mayus: 0
     property bool frases: false
     property bool simbolos: false
-    function abrirFuera(m) {
+    function abrirFuera(m, mostrar) {
         simbolos = m.clase === "numero" || m.clase === "pin"
         mayus = m.mayus && Tema.a.teclaMayus !== "no" ? 1 : 0
         frases = !!m.mayus
         corriente = m.clase === "texto"
         palabra = ""
         rastro = ""
-        externo = true
+        externo = mostrar !== false
         activo = true
     }
     function esconder() { externo = false; pedido = false; verCopiados = false }

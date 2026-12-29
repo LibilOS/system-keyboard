@@ -29,7 +29,7 @@ Window {
             case "ajustes": Tema.cargar(m.v); break
             case "sugiere": if (m.de === Teclado.palabra) Teclado.sugeridas = m.v; break
             case "copiados": Teclado.copiados = m.v; if (!m.v.length) Teclado.verCopiados = false; break
-            case "teclado": if (m.v) { tecladoFin.stop(); Teclado.abrirFuera(m) } else tecladoFin.restart(); break
+            case "teclado": if (m.v) { tecladoFin.stop(); Teclado.abrirFuera(m, !w.bloqueado) } else tecladoFin.restart(); break
             case "mostrar": if (!w.bloqueado) Teclado.sacar(); break
             case "ocultar": Teclado.esconder(); break
             case "bloqueo": w.bloqueado = !!m.v; if (w.bloqueado) Teclado.esconder(); break
