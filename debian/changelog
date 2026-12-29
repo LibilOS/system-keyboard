@@ -1,3 +1,9 @@
+libilos-keyboard (0.1.3) unstable; urgency=medium
+
+  * Usar delete_surrounding_text (input-method-v2) al borrar cuando la app reporta entorno de texto, corrigiendo Borrar en apps Android (Droidloom).
+
+ -- LibilOS <libilos@localhost>  Tue, 29 Dec 2026 01:38:00 -0600
+
 libilos-keyboard (0.1.2) unstable; urgency=medium
 
   * Evitar activar el teclado visible (externo) cuando llega Activate mientras el teclado está bloqueado.

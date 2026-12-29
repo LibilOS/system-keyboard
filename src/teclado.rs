@@ -26,6 +26,7 @@ struct Mando {
     teclas: ZwpVirtualKeyboardV1,
     serie: u32,
     activo: bool,
+    antes_cursor: u32,
     desde: Instant,
 }
 static MANDO: Mutex<Option<Mando>> = Mutex::new(None);
@@ -39,6 +40,7 @@ struct E {
     pista: u32,
     uso: u32,
     vacio: bool,
+    antes_cursor: u32,
 }
 impl Dispatch<WlRegistry, GlobalListContents> for E {
     fn event(_: &mut Self, _: &WlRegistry, _: <WlRegistry as wayland_client::Proxy>::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
@@ -68,12 +70,17 @@ impl Dispatch<ZwpInputMethodV2, ()> for E {
         match e {
             metodo::Event::Activate => *s = E { activo: true, pedido: true, vacio: true, ..E::default() },
             metodo::Event::Deactivate => (s.activo, s.pedido) = (false, true),
-            metodo::Event::SurroundingText { cursor, .. } => s.vacio = cursor == 0,
+            metodo::Event::SurroundingText { text, cursor, .. } => {
+                s.vacio = cursor == 0;
+                let c = (cursor as usize).min(text.len());
+                s.antes_cursor = text.get(..c).and_then(|t| t.chars().next_back()).map(|ch| ch.len_utf8() as u32).unwrap_or(0);
+            }
             metodo::Event::ContentType { hint, purpose } => (s.pista, s.uso) = (numero(hint), numero(purpose)),
             metodo::Event::Done => {
                 if let Some(m) = MANDO.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
                     m.serie = m.serie.wrapping_add(1);
                     m.activo = s.activo;
+                    m.antes_cursor = s.antes_cursor;
                 }
                 if std::mem::take(&mut s.pedido) {
                     let c = clase(s.pista, s.uso);
@@ -117,7 +124,7 @@ fn seguir() -> Result<(), Box<dyn std::error::Error>> {
     a.write_all(MAPA.as_bytes())?;
     teclas.keymap(KeymapFormat::XkbV1 as u32, a.as_fd(), MAPA.len() as u32);
     let metodo = gm.get_input_method(&asiento, &q, ());
-    *MANDO.lock().unwrap_or_else(|e| e.into_inner()) = Some(Mando { con: c.clone(), metodo, teclas, serie: 0, activo: false, desde: Instant::now() });
+    *MANDO.lock().unwrap_or_else(|e| e.into_inner()) = Some(Mando { con: c.clone(), metodo, teclas, serie: 0, activo: false, antes_cursor: 0, desde: Instant::now() });
     let mut e = E::default();
     loop {
         cola.blocking_dispatch(&mut e)?;
@@ -136,10 +143,23 @@ pub fn escribir(t: &str) {
         m.metodo.commit(m.serie);
     });
 }
-/// Borrar e Intro van como teclas: cada app sabe qué hacer con ellas.
+/// Borrar usa `delete_surrounding_text` cuando la app expone el texto (estándar Wayland IME,
+/// necesario en Android/Droidloom) y cae a tecla virtual en apps que no reportan entorno.
 pub fn tecla(n: &str) {
+    if n == "borrar" {
+        con(|m| {
+            if m.antes_cursor > 0 {
+                m.metodo.delete_surrounding_text(m.antes_cursor, 0);
+                m.metodo.commit(m.serie);
+            } else {
+                let t = m.desde.elapsed().as_millis() as u32;
+                m.teclas.key(t, 14, 1);
+                m.teclas.key(t + 1, 14, 0);
+            }
+        });
+        return;
+    }
     let k = match n {
-        "borrar" => 14,
         "intro" => 28,
         _ => return,
     };
