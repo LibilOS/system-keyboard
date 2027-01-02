@@ -101,10 +101,11 @@ impl Dispatch<ZwpInputMethodV2, ()> for E {
                 let cambio = std::mem::take(&mut s.cambio_tipo);
                 if std::mem::take(&mut s.pedido) {
                     let c = clase(s.pista, s.uso);
-                    let mayus = c == "texto" && s.pista & 4 != 0 && s.vacio;
+                    // Sin estas señales el campo es un nombre de usuario, una búsqueda…: no se corrige ni se aprende.
+                    let (mayus, corrige, vacio) = (c == "texto" && s.pista & 4 != 0, s.pista & 3 != 0, s.vacio);
                     let g = GENERACION.fetch_add(1, Ordering::SeqCst) + 1;
                     if s.activo {
-                        crate::nucleo::emitir(json!({"t": "teclado", "v": true, "clase": c, "mayus": mayus}));
+                        crate::nucleo::emitir(json!({"t": "teclado", "v": true, "clase": c, "mayus": mayus, "corrige": corrige, "vacio": vacio}));
                     } else {
                         crate::nucleo::hilo("teclado-cerrar", move || {
                             std::thread::sleep(Duration::from_millis(350));
@@ -115,8 +116,9 @@ impl Dispatch<ZwpInputMethodV2, ()> for E {
                     }
                 } else if cambio && s.activo {
                     let c = clase(s.pista, s.uso);
-                    let mayus = c == "texto" && s.pista & 4 != 0 && s.vacio;
-                    crate::nucleo::emitir(json!({"t": "clase", "clase": c, "mayus": mayus}));
+                    // Sin estas señales el campo es un nombre de usuario, una búsqueda…: no se corrige ni se aprende.
+                    let (mayus, corrige, vacio) = (c == "texto" && s.pista & 4 != 0, s.pista & 3 != 0, s.vacio);
+                    crate::nucleo::emitir(json!({"t": "clase", "clase": c, "mayus": mayus, "corrige": corrige, "vacio": vacio}));
                 }
                 // Solo del texto corriente: lo que hay en una clave o un número no sale de aquí.
                 if let Some(t) = s.antes.take().filter(|_| s.activo && clase(s.pista, s.uso) == "texto") {

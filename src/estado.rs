@@ -52,6 +52,8 @@ pub struct Teclado {
     pub hoja: Hoja,
     pub mayus: Mayus,
     frases: bool,
+    /// El campo pide ayuda para escribir: es texto de verdad, no un nombre de usuario.
+    redacta: bool,
     /// Lo escrito justo antes del cursor: lo último que se tecleó o lo que la app dijo.
     antes: String,
     pendiente: Option<String>,
@@ -82,7 +84,7 @@ fn empieza(t: &str) -> bool {
 
 impl Teclado {
     pub fn new() -> Self {
-        Self { ahora: 0.0, aj: Value::Null, externo: false, activo: false, pedido: false, bloqueado: false, suprimido: false, clase: "texto".into(), hoja: Hoja::Letras, mayus: Mayus::No, frases: false, antes: String::new(), pendiente: None, sugeridas: vec![], corrige: None, respeta: String::new(), copiados: vec![], cierra: None, ult: Ultima::default(), salen: vec![] }
+        Self { ahora: 0.0, aj: Value::Null, externo: false, activo: false, pedido: false, bloqueado: false, suprimido: false, clase: "texto".into(), hoja: Hoja::Letras, mayus: Mayus::No, frases: false, redacta: false, antes: String::new(), pendiente: None, sugeridas: vec![], corrige: None, respeta: String::new(), copiados: vec![], cierra: None, ult: Ultima::default(), salen: vec![] }
     }
     pub fn si(&self, k: &str) -> bool {
         self.aj[k] != "no"
@@ -153,7 +155,8 @@ impl Teclado {
         self.clase = m["clase"].as_str().unwrap_or("texto").into();
         self.hoja = Hoja::Letras;
         self.frases = m["mayus"] == true;
-        self.mayus = if self.frases && self.si("teclaMayus") { Mayus::Una } else { Mayus::No };
+        self.redacta = m["corrige"] == true;
+        self.mayus = if self.frases && m["vacio"] != false && self.si("teclaMayus") { Mayus::Una } else { Mayus::No };
         self.pendiente = None;
         self.pone_antes(String::new());
     }
@@ -210,7 +213,7 @@ impl Teclado {
         self.salen.push(Sale::Texto(t.into()));
         let n = self.antes.clone() + t;
         self.pone_antes(n);
-        if palabra(&self.antes).is_empty() && termina.chars().count() > 2 && self.ayuda() {
+        if palabra(&self.antes).is_empty() && termina.chars().count() > 2 && self.ayuda() && self.redacta {
             self.salen.push(Sale::Aprende(termina));
         }
     }
@@ -237,7 +240,7 @@ impl Teclado {
         if doble && self.frases && self.si("teclaPunto") && b.first() == Some(&' ') && b.get(1).is_some_and(|c| c.is_alphanumeric() || ")]»”\"".contains(*c)) {
             self.ult.espacio = 0.0;
             self.cambia(" ", ". ");
-        } else if let Some((p, c)) = self.corrige.take().filter(|x| x.0 == palabra(&self.antes) && self.ayuda() && self.si("teclaCorrige")) {
+        } else if let Some((p, c)) = self.corrige.take().filter(|x| x.0 == palabra(&self.antes) && self.ayuda() && self.redacta && self.si("teclaCorrige")) {
             self.salen.push(Sale::Aprende(c.clone()));
             self.cambia(&p, &format!("{c} "));
             self.ult.corregida = Some((format!("{c} "), p));
@@ -299,7 +302,7 @@ impl Teclado {
         self.ult.tecla = self.ahora;
         let p = palabra(&self.antes).to_string();
         self.cambia(&p, &format!("{t} "));
-        self.salen.push(Sale::Aprende(t.into()));
+        if self.redacta { self.salen.push(Sale::Aprende(t.into())) }
         if self.mayus == Mayus::Una { self.mayus = Mayus::No }
     }
     pub fn pega(&mut self, t: &str) {
@@ -318,7 +321,7 @@ mod pruebas {
         let mut t = Teclado::new();
         t.ahora = 10.0;
         t.mensaje(&json!({"t": "ajustes", "v": {}}));
-        t.mensaje(&json!({"t": "teclado", "v": true, "clase": clase, "mayus": mayus}));
+        t.mensaje(&json!({"t": "teclado", "v": true, "clase": clase, "mayus": mayus, "corrige": true}));
         t.salen.clear();
         t
     }
@@ -366,6 +369,16 @@ mod pruebas {
         teclea(&mut t, "ma");
         t.mensaje(&json!({"t": "sugiere", "de": "telefono", "v": ["x"], "corrige": "x"}));
         assert!(t.sugeridas.is_empty());
+    }
+    #[test]
+    fn nombre_de_usuario() {
+        let mut t = listo("texto", false);
+        t.mensaje(&json!({"t": "clase", "clase": "texto", "mayus": false, "corrige": false}));
+        teclea(&mut t, "telefono");
+        t.mensaje(&json!({"t": "sugiere", "de": "telefono", "v": ["teléfono"], "corrige": "teléfono"}));
+        teclea(&mut t, " ");
+        assert_eq!(campo(&t), "telefono ");
+        assert!(!t.salen.iter().any(|s| matches!(s, Sale::Aprende(_))));
     }
     #[test]
     fn claves() {
