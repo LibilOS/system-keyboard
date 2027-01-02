@@ -8,6 +8,14 @@ Rectangle {
     readonly property int barra: siempre || Teclado.barra ? 46 : 0
     height: 4 * 54 + 56 + barra
     readonly property var letras: Teclado.simbolos ? ["1234567890", "@#$&-+()/*", "¿?¡!\":;_"] : ["qwertyuiop", "asdfghjklñ", "zxcvbnm"]
+    readonly property var numExtras: ({
+        numero: ["-", ",", "."],
+        telefono: ["+", "*", "#"],
+        fecha: ["-", ".", "/"],
+        hora: ["", "", ":"],
+        fechahora: ["/", ":", "-"]
+    })[Teclado.clase] || null
+    readonly property bool numSoloDigitos: !k.numExtras || (!k.numExtras[0] && !k.numExtras[1])
     readonly property var variantes: ({ a: "áàäâ", e: "éèëê", i: "íìï", o: "óòöô", u: "úùü", n: "ñ", c: "ç" })
     property string pop: ""
     property real popX: 0
@@ -23,8 +31,10 @@ Rectangle {
         property bool letra: false
         property bool repite: false
         property real n: 1
+        property real h: 1
+        property int tam: 0
         signal toque()
-        width: 38.5 * n; height: 54
+        width: 38.5 * n; height: 54 * h
         Accessible.role: Accessible.Button; Accessible.name: rot
         Rectangle {
             id: cara
@@ -33,7 +43,7 @@ Rectangle {
             color: zona.pressed || q.fuerte ? Tema.encendido : q.alt ? Tema.teclaAlt : Tema.tecla
             border.width: Tema.linea; border.color: Tema.borde
             readonly property color tinta: zona.pressed || q.fuerte ? Tema.sobreEncendido : Tema.texto
-            Texto { visible: !q.d; anchors.centerIn: parent; text: q.rot; font.pixelSize: q.letra ? 24 : 17; font.weight: Font.Medium; color: cara.tinta; wrapMode: Text.NoWrap }
+            Texto { visible: !q.d; anchors.centerIn: parent; text: q.rot; font.pixelSize: q.tam || (q.letra ? 24 : 17); font.weight: Font.Medium; color: cara.tinta; wrapMode: Text.NoWrap }
             Trazo { visible: q.d; d: q.d; anchors.centerIn: parent; color: cara.tinta; width: 25; height: 25 }
         }
         MouseArea {
@@ -53,7 +63,33 @@ Rectangle {
         ListView { anchors { fill: parent; margins: 8; bottomMargin: 56 } clip: true; spacing: 6; model: Teclado.verCopiados ? Teclado.copiados : []; delegate: Rectangle { required property string modelData; width: ListView.view.width; height: 50; radius: 14; color: Tema.tecla; Texto { anchors { left: parent.left; right: parent.right; margins: 14; verticalCenter: parent.verticalCenter } text: modelData.replace(/\s+/g, " ").slice(0, 120); elide: Text.ElideRight; wrapMode: Text.NoWrap; font.pixelSize: 17 } MouseArea { anchors.fill: parent; onClicked: Teclado.pegar(modelData) } } }
         Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8 } height: 44; radius: 14; color: Tema.teclaAlt; Texto { anchors.centerIn: parent; text: "Borrar lo copiado"; font.pixelSize: 17 } MouseArea { anchors.fill: parent; onClicked: { nucleo.orden({ o: "olvidar_copiados" }); Teclado.verCopiados = false } } }
     }
+    Row {
+        visible: Teclado.numerico
+        y: 4 + k.barra; x: 4
+        Column {
+            Repeater {
+                model: ["123", "456", "789"]
+                Row {
+                    id: fila
+                    required property string modelData
+                    Repeater { model: [...fila.modelData]; Tecla { required property string modelData; n: 2.6; letra: true; tam: 28; rot: modelData; onToque: Teclado.escribir(modelData) } }
+                }
+            }
+            Row {
+                Tecla { n: 2.6; alt: true; rot: "abc"; onToque: { k.pop = ""; Teclado.numerico = false; Teclado.simbolos = false } }
+                Tecla { n: k.numExtras && k.numExtras[2] ? 2.6 : 5.2; letra: true; tam: 28; rot: "0"; onToque: Teclado.escribir("0") }
+                Tecla { visible: !!(k.numExtras && k.numExtras[2]); n: 2.6; alt: true; tam: 26; rot: k.numExtras ? k.numExtras[2] : ""; onToque: Teclado.escribir(rot) }
+            }
+        }
+        Column {
+            Tecla { visible: !k.numSoloDigitos; n: 2.2; alt: true; tam: 24; rot: k.numExtras ? k.numExtras[0] : ""; onToque: Teclado.escribir(rot) }
+            Tecla { visible: !k.numSoloDigitos; n: 2.2; alt: true; tam: 24; rot: k.numExtras ? k.numExtras[1] : ""; onToque: Teclado.escribir(rot) }
+            Tecla { n: 2.2; h: k.numSoloDigitos ? 2 : 1; alt: true; rot: "Borrar"; repite: true; d: "M9 5h11v14H9l-6-7zM12 9.5l5 5M17 9.5l-5 5"; onToque: Teclado.borrar() }
+            Tecla { n: 2.2; h: k.numSoloDigitos ? 2 : 1; alt: true; fuerte: true; rot: "Intro"; onToque: Teclado.listo() }
+        }
+    }
     Column {
+        visible: !Teclado.numerico
         y: 4 + k.barra; x: 4
         Row { Repeater { model: [...k.letras[0]]; Tecla { required property string modelData; letra: true; rot: k.cap(modelData); onToque: Teclado.escribir(modelData) } } }
         Row { Repeater { model: [...k.letras[1]]; Tecla { required property string modelData; letra: true; rot: k.cap(modelData); onToque: Teclado.escribir(modelData) } } }

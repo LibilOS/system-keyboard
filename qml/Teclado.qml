@@ -8,17 +8,27 @@ QtObject {
     property bool activo: false          // la app tiene un campo de texto en uso
     property bool pedido: false          // lo sacó la persona con el botón
     function sacar() { externo = true; pedido = true }
-    function soltar() { externo = false; activo = false; pedido = false }
+    function soltar() { externo = false; activo = false; pedido = false; numerico = false; clase = "texto" }
     property int mayus: 0
     property bool frases: false
+    property string clase: "texto"
+    property bool numerico: false
     property bool simbolos: false
-    function abrirFuera(m, mostrar) {
-        simbolos = m.clase === "numero" || m.clase === "pin"
+    function esNumerico(c) {
+        return c === "digitos" || c === "pin" || c === "numero" || c === "telefono" || c === "fecha" || c === "hora" || c === "fechahora"
+    }
+    function aplicarClase(m) {
+        clase = m.clase || "texto"
+        numerico = esNumerico(clase)
+        simbolos = false
         mayus = m.mayus && Tema.a.teclaMayus !== "no" ? 1 : 0
         frases = !!m.mayus
-        corriente = m.clase === "texto"
+        corriente = clase === "texto"
         palabra = ""
         rastro = ""
+    }
+    function abrirFuera(m, mostrar) {
+        aplicarClase(m)
         externo = mostrar !== false
         activo = true
     }

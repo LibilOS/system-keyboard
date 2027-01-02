@@ -37,6 +37,7 @@ static GENERACION: AtomicU64 = AtomicU64::new(0);
 struct E {
     activo: bool,
     pedido: bool,
+    cambio_tipo: bool,
     pista: u32,
     uso: u32,
     vacio: bool,
@@ -58,8 +59,13 @@ fn numero<T: Into<u32>>(v: WEnum<T>) -> u32 {
 /// Qué clase de campo es, según lo que declara la app (text-input-v3).
 fn clase(pista: u32, uso: u32) -> &'static str {
     match uso {
-        2..=4 | 10..=12 => "numero",
+        2 => "digitos",
+        3 => "numero",
+        4 => "telefono",
         9 => "pin",
+        10 => "fecha",
+        11 => "hora",
+        12 => "fechahora",
         _ if uso == 8 || pista & 0xC0 != 0 => "clave",
         5 | 6 => "direccion",
         _ => "texto",
@@ -75,13 +81,20 @@ impl Dispatch<ZwpInputMethodV2, ()> for E {
                 let c = (cursor as usize).min(text.len());
                 s.antes_cursor = text.get(..c).and_then(|t| t.chars().next_back()).map(|ch| ch.len_utf8() as u32).unwrap_or(0);
             }
-            metodo::Event::ContentType { hint, purpose } => (s.pista, s.uso) = (numero(hint), numero(purpose)),
+            metodo::Event::ContentType { hint, purpose } => {
+                let (p, u) = (numero(hint), numero(purpose));
+                if (s.pista, s.uso) != (p, u) {
+                    (s.pista, s.uso) = (p, u);
+                    s.cambio_tipo = true;
+                }
+            }
             metodo::Event::Done => {
                 if let Some(m) = MANDO.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
                     m.serie = m.serie.wrapping_add(1);
                     m.activo = s.activo;
                     m.antes_cursor = s.antes_cursor;
                 }
+                let cambio = std::mem::take(&mut s.cambio_tipo);
                 if std::mem::take(&mut s.pedido) {
                     let c = clase(s.pista, s.uso);
                     let mayus = c == "texto" && s.pista & 4 != 0 && s.vacio;
@@ -96,6 +109,10 @@ impl Dispatch<ZwpInputMethodV2, ()> for E {
                             }
                         });
                     }
+                } else if cambio && s.activo {
+                    let c = clase(s.pista, s.uso);
+                    let mayus = c == "texto" && s.pista & 4 != 0 && s.vacio;
+                    crate::emitir(json!({"t": "clase", "clase": c, "mayus": mayus}));
                 }
             }
             metodo::Event::Unavailable => eprintln!("libilos-keyboard: ya hay otro teclado en pantalla"),
