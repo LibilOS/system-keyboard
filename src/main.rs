@@ -70,7 +70,7 @@ fn main() {
         libc::mallopt(libc::M_TRIM_THRESHOLD, 512 * 1024);
         libc::mallopt(libc::M_ARENA_MAX, 2);
     }
-    let r = layer::run_with(vec![Spec { name: "teclado", top: false, bottom: true, height: vista::ALTO as u32, exclusive: 1 }], |p| {
+    let r = layer::run_with(vec![Spec { name: "teclado", top: false, bottom: true, height: vista::ALTO as u32, exclusive: 1, level: Default::default() }], |p| {
         nucleo::iniciar(Box::new(move |m| p.send(m)));
         Capa(Vista::new())
     });
