@@ -1,6 +1,6 @@
 //! Servicio D-Bus del teclado (`org.libilos.Teclado` en `/org/libilos/Teclado`).
 //! Coordina visibilidad manual, bloqueo y supresión con `libilos-shell`.
-use crate::{emitir, palabras};
+use crate::{nucleo::emitir, palabras};
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};

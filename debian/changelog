@@ -1,3 +1,13 @@
+libilos-keyboard (0.2.0) unstable; urgency=medium
+
+  * Hecho de nuevo en Rust sobre libilos-ui: ya no carga Qt y ocupa la mitad de memoria
+  * Dos dedos a la vez, letra ampliada al pulsar y otras letras al mantener
+  * Deslizar sobre la barra de espacio mueve el cursor; mantener borrar quita palabras enteras
+  * Pone el acento que falta al dar espacio; borrar en seguida lo deshace
+  * Más bajo, y todavía más con el teléfono acostado
+
+ -- LibilOS <libilos@localhost>  Sat, 02 Jan 2027 01:22:33 -0600
+
 libilos-keyboard (0.1.4) unstable; urgency=medium
 
   * Añadir teclado numérico dedicado para campos de dígitos, PIN, número, teléfono, fecha y hora (text-input-v3) y actualización dinámica al cambiar de tipo de campo.

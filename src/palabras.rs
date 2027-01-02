@@ -1,31 +1,64 @@
 //! Sugerencias del teclado. Todo ocurre en el teléfono: nada de lo escrito sale de él.
 //! Aprende solo de campos de texto corriente; nunca de contraseñas, números ni direcciones.
-use crate::{ajustes, emitir};
+use crate::{ajustes, nucleo::emitir};
 use serde_json::json;
 use std::{collections::HashMap, fs, path::PathBuf, sync::{Mutex, OnceLock}};
 
 /// Las más usadas del español, de mayor a menor. Ordenan el diccionario, que viene sin frecuencias.
 const COMUNES: &str = "de que no a la el es y en lo un por qué me una te los se con para mi está si bien pero yo eso las sí su tu aquí del al como le más esto ya todo esta vamos muy hay ahora algo estoy tengo nos tú nada cuando ha este sé estás así puedo cómo quiero sólo solo soy tiene gracias o él bueno fue ser hacer son todos era eres vez tienes creo ella he ese voy puede sabes hola sus porque quién nunca dónde quieres casa favor esa dos tan señor tiempo verdad estaba mejor están va hombre usted mucho hace entonces siento tenemos puedes ahí ti vida ver alguien sr hasta sin mí solo años sobre decir uno siempre oh ir cosas también antes has ni mis día estar estamos noche nadie otra quiere parece nosotros poco padre trabajo gente mira vas sea les donde mañana hoy hecho dinero otro momento amigo mamá papá luego quizá cada dijo claro hijo cosa seguro después mujer han grande allí mismo fuera buenos días tardes noches podemos llegar llego voy viene gusta ayuda necesito pasa todavía hablar entre hora mundo nuevo nombre menos contigo conmigo tal vez semana acuerdo problema lugar dentro ciudad mes tarde saber durante además importante teléfono mensaje número dirección escuela reunión comida cena familia feliz cumpleaños felicidades abrazo saludos besos perdón ok okay sale órale ahorita igual igualmente adiós pronto cuídate listo perfecto excelente gusto aún camino comprar café leche pan agua tacos carro coche camión metro centro doctor cita lunes martes miércoles jueves viernes sábado domingo enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre calculadora cámara ajustes mensajes contactos galería música video mapas clima calendario notas archivos internet contraseña correo foto fotos batería pantalla";
+/// Unas 86 mil palabras en un solo bloque de texto: por separado ocupaban diez veces más.
 struct Libro {
-    /// Sin acentos y en minúsculas, ordenado, con su forma correcta y su peso.
-    l: Vec<(String, String, u32)>,
+    t: String,
+    /// Dónde empieza cada palabra, en orden sin acentos ni mayúsculas.
+    l: Vec<u32>,
+    peso: HashMap<&'static str, u32>,
+}
+impl Libro {
+    fn p(&self, i: usize) -> &str {
+        let r = &self.t[self.l[i] as usize..];
+        &r[..r.find('\n').unwrap_or(r.len())]
+    }
+    fn peso(&self, p: &str) -> u32 {
+        self.peso.get(p).copied().unwrap_or(0)
+    }
+    /// Desde la primera que empieza así o después.
+    fn desde(&self, k: &str) -> impl Iterator<Item = &str> {
+        let i = self.l.partition_point(|o| {
+            let r = &self.t[*o as usize..];
+            plano(&r[..r.find('\n').unwrap_or(r.len())]).lt(k.chars())
+        });
+        (i..self.l.len()).map(|i| self.p(i))
+    }
+    /// Todas las que se escriben así si no se cuentan acentos ni mayúsculas.
+    fn iguales<'a>(&'a self, k: &'a str) -> impl Iterator<Item = &'a str> {
+        self.desde(k).take_while(move |p| plano(p).eq(k.chars()))
+    }
 }
 static MIAS: Mutex<Option<HashMap<String, u32>>> = Mutex::new(None);
 
+fn plano(t: &str) -> impl Iterator<Item = char> + '_ {
+    t.chars().flat_map(char::to_lowercase).map(|c| match c { 'á' | 'à' | 'ä' => 'a', 'é' | 'è' | 'ë' => 'e', 'í' | 'ì' | 'ï' => 'i', 'ó' | 'ò' | 'ö' => 'o', 'ú' | 'ù' | 'ü' => 'u', c => c })
+}
 fn llano(t: &str) -> String {
-    t.chars().flat_map(char::to_lowercase).map(|c| match c { 'á' | 'à' | 'ä' => 'a', 'é' | 'è' | 'ë' => 'e', 'í' | 'ì' | 'ï' => 'i', 'ó' | 'ò' | 'ö' => 'o', 'ú' | 'ù' | 'ü' => 'u', c => c }).collect()
+    plano(t).collect()
 }
 fn libro() -> &'static Libro {
     static L: OnceLock<Libro> = OnceLock::new();
     L.get_or_init(|| {
-        let mut peso: HashMap<&str, u32> = HashMap::new();
+        let mut peso: HashMap<&'static str, u32> = HashMap::new();
         for (i, p) in COMUNES.split_whitespace().enumerate() {
             peso.entry(p).or_insert(1000 - (i as u32).min(900));
         }
-        let t = fs::read_to_string("/usr/share/dict/spanish").unwrap_or_default();
-        let mut l: Vec<_> = t.lines().filter(|p| !p.contains(' ') && !peso.contains_key(p)).map(|p| (llano(p), p.to_string(), 0)).chain(peso.iter().map(|(p, n)| (llano(p), p.to_string(), *n))).collect();
-        l.sort();
-        Libro { l }
+        let d = fs::read_to_string("/usr/share/dict/spanish").unwrap_or_default();
+        let mut l: Vec<(String, &str)> = d.lines().filter(|p| !p.is_empty() && !p.contains(' ') && !peso.contains_key(p)).chain(peso.keys().copied()).map(|p| (llano(p), p)).collect();
+        l.sort_unstable();
+        let (mut t, mut o) = (String::with_capacity(d.len() + 4096), Vec::with_capacity(l.len()));
+        for (_, p) in &l {
+            o.push(t.len() as u32);
+            t.push_str(p);
+            t.push('\n');
+        }
+        Libro { t, l: o, peso }
     })
 }
 fn archivo() -> PathBuf {
@@ -52,24 +85,25 @@ pub fn sugerir(x: &str, propias: &HashMap<String, u32>) -> Vec<String> {
     if n == 0 || n > 24 || !x.chars().all(char::is_alphabetic) {
         return vec![];
     }
-    let l = &libro().l;
+    let l = libro();
     let mut v: Vec<(i64, &str)> = vec![];
-    let i = l.partition_point(|p| p.0.as_str() < k.as_str());
-    for (q, p, w) in l[i..].iter().take_while(|p| p.0.starts_with(&k)).take(4000) {
-        let largo = q.chars().count() - n;
+    for p in l.desde(&k).take_while(|p| plano(p).take(n).eq(k.chars())).take(4000) {
+        let (largo, w) = (p.chars().count().saturating_sub(n), l.peso(p));
         // La misma palabra bien acentuada va primero; luego lo común y lo corto.
-        v.push((i64::from(*w) * 3 + i64::from(propias.get(p).copied().unwrap_or(0).min(50)) * 120 + if largo == 0 { 2500 } else { 400 - 40 * largo.min(10) as i64 }, p));
+        v.push((i64::from(w) * 3 + i64::from(propias.get(p).copied().unwrap_or(0).min(50)) * 120 + if largo == 0 { 2500 } else { 400 - 40 * largo.min(10) as i64 }, p));
     }
     for (p, c) in propias.iter().filter(|(p, c)| **c >= 2 && llano(p).starts_with(&k)) {
         v.push((i64::from((*c).min(50)) * 120 + 500, p));
     }
     if n >= 4 && v.is_empty() {
         let a: Vec<char> = k.chars().collect();
-        for (q, p, w) in l {
-            if q.len().abs_diff(k.len()) <= 2 {
-                let b: Vec<char> = q.chars().collect();
+        let mut b: Vec<char> = vec![];
+        for p in (0..l.l.len()).map(|i| l.p(i)) {
+            if p.len().abs_diff(k.len()) <= 3 {
+                b.clear();
+                b.extend(plano(p));
                 if casi(&a, &b) {
-                    v.push((i64::from(*w) * 3 + 700 + if a[0] == b[0] { 200 } else { 0 }, p));
+                    v.push((i64::from(l.peso(p)) * 3 + 700 + if a[0] == b[0] { 200 } else { 0 }, p));
                 }
             }
         }
@@ -89,16 +123,30 @@ pub fn sugerir(x: &str, propias: &HashMap<String, u32>) -> Vec<String> {
     }
     r
 }
+/// El acento que falta, y nada más: solo si lo escrito no existe ni es una palabra propia, y no hay duda de cuál es.
+pub fn corregir(x: &str, propias: &HashMap<String, u32>) -> Option<String> {
+    let (k, baja) = (llano(x), x.to_lowercase());
+    if x.chars().count() < 3 || propias.contains_key(&baja) || propias.contains_key(x) || x.chars().skip(1).any(char::is_uppercase) {
+        return None;
+    }
+    let mut i = libro().iguales(&k);
+    let p = i.next()?;
+    if p == baja || p == x || i.next().is_some() {
+        return None;
+    }
+    let mut c = p.chars();
+    Some(if x.starts_with(char::is_uppercase) { c.next().into_iter().flat_map(char::to_uppercase).chain(c).collect() } else { p.into() })
+}
 pub fn pedir(x: &str) {
-    let v = mias(|m| sugerir(x, m));
-    emitir(json!({"t": "sugiere", "de": x, "v": v}));
+    let (v, c) = mias(|m| (sugerir(x, m), corregir(x, m)));
+    emitir(json!({"t": "sugiere", "de": x, "v": v, "corrige": c}));
 }
 /// Cuenta una palabra terminada. Las raras se olvidan cuando hay demasiadas.
 pub fn aprender(x: &str) {
     if ajustes::leer()["teclaAprende"] == "no" || !(3..=24).contains(&x.chars().count()) || !x.chars().all(char::is_alphabetic) {
         return;
     }
-    let p = if libro().l.binary_search_by(|q| q.0.cmp(&llano(x))).is_ok() { x.to_lowercase() } else { x.to_string() };
+    let p = if libro().iguales(&llano(x)).next().is_some() { x.to_lowercase() } else { x.to_string() };
     let t = mias(|m| {
         *m.entry(p).or_insert(0) += 1;
         if m.len() > 3000 {
@@ -163,6 +211,16 @@ mod pruebas {
         assert!(s("garcias").contains(&"gracias".to_string()), "{:?}", s("garcias"));
         assert!(s("").is_empty() && s("1234").is_empty() && s("http:").is_empty());
         assert_eq!(sugerir("lib", &HashMap::from([("Libil".to_string(), 9)]))[0], "Libil");
+    }
+    #[test]
+    fn corrige() {
+        let mut n = HashMap::new();
+        assert_eq!(corregir("telefono", &n).as_deref(), Some("teléfono"));
+        assert_eq!(corregir("Numero", &n).as_deref().map(|p| p.to_lowercase()).filter(|p| p == "numero"), None);
+        // «esta» y «está» existen las dos: no se toca.
+        assert!(corregir("esta", &n).is_none() && corregir("casa", &n).is_none() && corregir("xyzzy", &n).is_none());
+        n.insert("telefono".into(), 1);
+        assert!(corregir("telefono", &n).is_none());
     }
     #[test]
     fn una_letra() {

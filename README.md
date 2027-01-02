@@ -1,7 +1,13 @@
 # Teclado de LibilOS (`libilos-keyboard`)
 
-Teclado virtual independiente para aplicaciones Wayland y Android en LibilOS.
+Teclado en pantalla para las aplicaciones Wayland, en Rust sobre `libilos-ui`.
 
-- Se conecta al compositor mediante `zwp_input_method_v2`, `zwp_virtual_keyboard_v1` y `wlr-layer-shell` (scope `libilos-teclado`).
-- Se coordina con `libilos-shell` a través del servicio D-Bus de sesión `org.libilos.Teclado` en `/org/libilos/Teclado`.
-- Gestiona localmente sugerencias en español (`/usr/share/dict/spanish`), aprendizaje local (`palabras.json`), historial temporal de portapapeles (`wl-paste`) y respuesta háptica (`libilos_kit::vibra`).
+- `src/estado.rs`: qué se escribe y qué se corrige. No depende del sistema y se prueba solo.
+- `src/vista.rs`: las teclas, los dedos y el dibujo.
+- `src/teclado.rs`: `zwp_input_method_v2` y `zwp_virtual_keyboard_v1`.
+- `src/servicio.rs`: servicio D-Bus de sesión `org.libilos.Teclado`, para coordinarse con la Shell.
+- `src/palabras.rs`: sugerencias en español (`/usr/share/dict/spanish`), palabras propias y lo copiado.
+
+Nada de lo que se escribe sale del teléfono, y en contraseñas, PIN y números no se sugiere, no se aprende ni se enseña la letra en grande.
+
+Fotos en la Mac: `cargo run --release -- CARPETA oscuro claro_otras pin copiado acostado`

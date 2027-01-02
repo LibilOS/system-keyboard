@@ -19,7 +19,7 @@ pub fn vigilar() {
         let m = fs::metadata(archivo()).and_then(|m| m.modified()).ok();
         if antes != Some(m) {
             antes = Some(m);
-            crate::emitir(json!({"t": "ajustes", "v": leer()}));
+            crate::nucleo::emitir(json!({"t": "ajustes", "v": leer()}));
         }
         std::thread::sleep(Duration::from_millis(700));
     }

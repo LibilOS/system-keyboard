@@ -1,4 +1,4 @@
-//! Teclado para las apps del sistema: LibilOS es su método de entrada (input-method-v2).
+//! Conexión con las apps: el teclado es su método de entrada (input-method-v2).
 //! Lo que se escribe pasa directo a la app; no se guarda ni se registra.
 use serde_json::json;
 use std::fs::{self, File};
@@ -14,10 +14,10 @@ use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{zwp_virtual_keyboa
 
 /// Solo las teclas que no son texto. Código evdev = código xkb - 8.
 const MAPA: &str = "xkb_keymap {
-xkb_keycodes \"libilos\" { minimum = 8; maximum = 255; <BKSP> = 22; <RTRN> = 36; };
+xkb_keycodes \"libilos\" { minimum = 8; maximum = 255; <BKSP> = 22; <RTRN> = 36; <LEFT> = 113; <RGHT> = 114; };
 xkb_types \"libilos\" { include \"complete\" };
 xkb_compatibility \"libilos\" { include \"complete\" };
-xkb_symbols \"libilos\" { key <BKSP> { [ BackSpace ] }; key <RTRN> { [ Return ] }; };
+xkb_symbols \"libilos\" { key <BKSP> { [ BackSpace ] }; key <RTRN> { [ Return ] }; key <LEFT> { [ Left ] }; key <RGHT> { [ Right ] }; };
 };\0";
 
 struct Mando {
@@ -26,6 +26,7 @@ struct Mando {
     teclas: ZwpVirtualKeyboardV1,
     serie: u32,
     activo: bool,
+    /// La app cuenta qué hay antes del cursor, y cuánto mide su última letra.
     antes_cursor: u32,
     desde: Instant,
 }
@@ -42,6 +43,8 @@ struct E {
     uso: u32,
     vacio: bool,
     antes_cursor: u32,
+    /// Lo último antes del cursor, si cambió.
+    antes: Option<String>,
 }
 impl Dispatch<WlRegistry, GlobalListContents> for E {
     fn event(_: &mut Self, _: &WlRegistry, _: <WlRegistry as wayland_client::Proxy>::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
@@ -78,8 +81,9 @@ impl Dispatch<ZwpInputMethodV2, ()> for E {
             metodo::Event::Deactivate => (s.activo, s.pedido) = (false, true),
             metodo::Event::SurroundingText { text, cursor, .. } => {
                 s.vacio = cursor == 0;
-                let c = (cursor as usize).min(text.len());
-                s.antes_cursor = text.get(..c).and_then(|t| t.chars().next_back()).map(|ch| ch.len_utf8() as u32).unwrap_or(0);
+                let t = text.get(..(cursor as usize).min(text.len())).unwrap_or("");
+                s.antes_cursor = t.chars().next_back().map_or(0, |c| c.len_utf8() as u32);
+                s.antes = Some(t.chars().rev().take(60).collect::<Vec<_>>().into_iter().rev().collect());
             }
             metodo::Event::ContentType { hint, purpose } => {
                 let (p, u) = (numero(hint), numero(purpose));
@@ -100,19 +104,23 @@ impl Dispatch<ZwpInputMethodV2, ()> for E {
                     let mayus = c == "texto" && s.pista & 4 != 0 && s.vacio;
                     let g = GENERACION.fetch_add(1, Ordering::SeqCst) + 1;
                     if s.activo {
-                        crate::emitir(json!({"t": "teclado", "v": true, "clase": c, "mayus": mayus}));
+                        crate::nucleo::emitir(json!({"t": "teclado", "v": true, "clase": c, "mayus": mayus}));
                     } else {
-                        crate::hilo("teclado-cerrar", move || {
+                        crate::nucleo::hilo("teclado-cerrar", move || {
                             std::thread::sleep(Duration::from_millis(350));
                             if GENERACION.load(Ordering::SeqCst) == g {
-                                crate::emitir(json!({"t": "teclado", "v": false, "clase": c, "mayus": false}));
+                                crate::nucleo::emitir(json!({"t": "teclado", "v": false, "clase": c, "mayus": false}));
                             }
                         });
                     }
                 } else if cambio && s.activo {
                     let c = clase(s.pista, s.uso);
                     let mayus = c == "texto" && s.pista & 4 != 0 && s.vacio;
-                    crate::emitir(json!({"t": "clase", "clase": c, "mayus": mayus}));
+                    crate::nucleo::emitir(json!({"t": "clase", "clase": c, "mayus": mayus}));
+                }
+                // Solo del texto corriente: lo que hay en una clave o un número no sale de aquí.
+                if let Some(t) = s.antes.take().filter(|_| s.activo && clase(s.pista, s.uso) == "texto") {
+                    crate::nucleo::emitir(json!({"t": "antes", "v": t}));
                 }
             }
             metodo::Event::Unavailable => eprintln!("libilos-keyboard: ya hay otro teclado en pantalla"),
@@ -160,29 +168,38 @@ pub fn escribir(t: &str) {
         m.metodo.commit(m.serie);
     });
 }
+/// Quita `viejo`, que está justo antes del cursor, y pone `nuevo` de un solo golpe si la app cuenta su texto.
+pub fn cambiar(viejo: &str, nuevo: &str) {
+    con(|m| {
+        if m.antes_cursor > 0 {
+            m.metodo.delete_surrounding_text(viejo.len() as u32, 0);
+        } else {
+            viejo.chars().for_each(|_| pulsa(m, 14));
+        }
+        if !nuevo.is_empty() {
+            m.metodo.commit_string(nuevo.into());
+        }
+        m.metodo.commit(m.serie);
+    });
+}
 /// Borrar usa `delete_surrounding_text` cuando la app expone el texto (estándar Wayland IME,
 /// necesario en Android/Droidloom) y cae a tecla virtual en apps que no reportan entorno.
-pub fn tecla(n: &str) {
-    if n == "borrar" {
-        con(|m| {
-            if m.antes_cursor > 0 {
-                m.metodo.delete_surrounding_text(m.antes_cursor, 0);
-                m.metodo.commit(m.serie);
-            } else {
-                let t = m.desde.elapsed().as_millis() as u32;
-                m.teclas.key(t, 14, 1);
-                m.teclas.key(t + 1, 14, 0);
-            }
-        });
-        return;
-    }
-    let k = match n {
-        "intro" => 28,
-        _ => return,
-    };
+pub fn borrar() {
     con(|m| {
-        let t = m.desde.elapsed().as_millis() as u32;
-        m.teclas.key(t, k, 1);
-        m.teclas.key(t + 1, k, 0);
+        if m.antes_cursor > 0 {
+            m.metodo.delete_surrounding_text(m.antes_cursor, 0);
+            m.metodo.commit(m.serie);
+        } else {
+            pulsa(m, 14);
+        }
     });
+}
+fn pulsa(m: &Mando, k: u32) {
+    let t = m.desde.elapsed().as_millis() as u32;
+    m.teclas.key(t, k, 1);
+    m.teclas.key(t + 1, k, 0);
+}
+/// Intro o una flecha, por su código.
+pub fn tecla(k: u32) {
+    con(|m| pulsa(m, k));
 }
