@@ -140,8 +140,12 @@ impl Teclado {
             "teclado" => self.cierra = Some(self.ahora + 0.15),
             "clase" => self.clase(m),
             "antes" if self.corriente() => self.pendiente = m["v"].as_str().map(Into::into),
-            "mostrar" if !self.bloqueado => (self.externo, self.pedido) = (true, true),
+            "mostrar" if !self.bloqueado => (self.activo, self.externo, self.pedido, self.cierra) = (true, true, true, None),
             "ocultar" => self.esconder(),
+            "soltar" => {
+                self.activo = false;
+                self.esconder();
+            }
             "bloqueo" => {
                 self.bloqueado = si;
                 if si { self.esconder() }
@@ -275,12 +279,17 @@ impl Teclado {
             self.cambia(&v, "");
         }
     }
+    /// En una clave, un número o una dirección, aceptar es terminar: palomita, y el teclado se va. En un texto es cambiar de línea.
+    pub fn termina(&self) -> bool {
+        !self.corriente()
+    }
     pub fn intro(&mut self) {
         self.ult.tecla = self.ahora;
         self.ult.corregida = None;
         self.salen.push(Sale::Intro);
         self.pone_antes(String::new());
         if self.frases && self.si("teclaMayus") && self.mayus == Mayus::No { self.mayus = Mayus::Una }
+        if self.termina() { self.esconder() }
     }
     pub fn mueve(&mut self, derecha: bool) {
         self.ult.tecla = self.ahora;
@@ -422,6 +431,28 @@ mod pruebas {
         t.mensaje(&json!({"t": "bloqueo", "v": true}));
         t.mensaje(&json!({"t": "mostrar"}));
         assert!(!t.visible());
+    }
+    #[test]
+    fn la_palomita_termina() {
+        let mut t = listo("clave", false);
+        t.intro();
+        assert!(!t.visible() && t.salen.contains(&Sale::Intro));
+        t.mensaje(&json!({"t": "teclado", "v": true, "clase": "clave"}));
+        assert!(t.visible(), "otro campo lo vuelve a pedir");
+        let mut t = listo("texto", false);
+        t.intro();
+        assert!(t.visible());
+    }
+    #[test]
+    fn la_app_lo_suelta() {
+        let mut t = listo("texto", false);
+        t.mensaje(&json!({"t": "ocultar"}));
+        assert!(t.activo && !t.visible(), "escondido se puede volver a pedir");
+        t.mensaje(&json!({"t": "mostrar"}));
+        t.mensaje(&json!({"t": "soltar"}));
+        assert!(!t.activo && !t.visible());
+        t.mensaje(&json!({"t": "mostrar"}));
+        assert!(t.activo && t.visible());
     }
     #[test]
     fn mayusculas() {

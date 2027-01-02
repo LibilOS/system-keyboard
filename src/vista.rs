@@ -15,6 +15,7 @@ const LETRAS: [&str; 3] = ["qwertyuiop", "asdfghjklñ", "zxcvbnm"];
 const SIGNOS: [&str; 3] = ["1234567890", "@#$%&-+()/", "¿?¡!\":;'"];
 const MAS: [&str; 3] = ["[]{}<>^~`|", "*_=\\€£°§·¬", "«»“”…–•"];
 
+static VUELTA: Icon = Icon(&libilos_ui::render::path::IconDef { fill: "", cut: "", cut_w: 0.0, stroke: "M19 6v5.500a2.500 2.500 0 0 1-2.500 2.500H5.500M9.500 10l-4 4 4 4", width: 1.9 });
 static ALTA: Icon = Icon(&libilos_ui::render::path::IconDef { fill: "", cut: "", cut_w: 0.0, stroke: "M12 4.500l7.500 7.500h-4v6.500h-7V12h-4z", width: 1.9 });
 
 /// Lo de las hojas que se recorren, que usan el dedo único de siempre.
@@ -135,7 +136,7 @@ impl Vista {
             }
             let dos = ex.len() > 1;
             pon(Rect::new(x, y(if dos { 2 } else { 0 }), b, if dos { h } else { 2.0 * h }), Que::Borra, "Borrar", Some(icons::BACKSPACE), 1, String::new());
-            pon(Rect::new(x, y(if dos { 3 } else { 2 }), b, if dos { h } else { 2.0 * h }), Que::Intro, "Intro", Some(icons::CHECK), 2, String::new());
+            pon(Rect::new(x, y(if dos { 3 } else { 2 }), b, if dos { h } else { 2.0 * h }), Que::Intro, if t.termina() { "Listo" } else { "Intro" }, Some(if t.termina() { icons::CHECK } else { VUELTA }), 2, String::new());
         } else {
             let filas = match t.hoja { Hoja::Signos => SIGNOS, Hoja::Mas => MAS, _ => LETRAS };
             let kw = (w - 2.0 * m) / 10.0;
@@ -160,7 +161,7 @@ impl Vista {
             pon(Rect::new(m + kw * 1.5, y(3), kw, h), Que::Letra(coma), &coma.to_string(), None, 1, if coma == '@' { ",_-".into() } else { otras(',').into() });
             pon(Rect::new(m + kw * 2.5, y(3), kw * 4.5, h), Que::Espacio, "español", None, 0, String::new());
             pon(Rect::new(m + kw * 7.0, y(3), kw, h), Que::Letra('.'), ".", None, 1, otras('.').into());
-            pon(Rect::new(m + kw * 8.0, y(3), kw * 2.0, h), Que::Intro, "Intro", Some(icons::CHECK), 2, String::new());
+            pon(Rect::new(m + kw * 8.0, y(3), kw * 2.0, h), Que::Intro, if t.termina() { "Listo" } else { "Intro" }, Some(if t.termina() { icons::CHECK } else { VUELTA }), 2, String::new());
         }
         // La barra de arriba: lo copiado, las sugerencias y bajar el teclado.
         let hay = !t.copiados.is_empty();

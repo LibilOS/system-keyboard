@@ -48,6 +48,10 @@ impl Bus {
     fn ocultar(&self) {
         emitir(json!({"t": "ocultar"}));
     }
+    /// La app dejó de tener dónde escribir.
+    fn soltar(&self) {
+        emitir(json!({"t": "soltar"}));
+    }
     fn fijar_bloqueo(&self, v: bool) {
         BLOQUEADO.store(v, Ordering::SeqCst);
         emitir(json!({"t": "bloqueo", "v": v}));

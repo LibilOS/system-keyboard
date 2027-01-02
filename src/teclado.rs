@@ -39,6 +39,8 @@ struct E {
     activo: bool,
     pedido: bool,
     cambio_tipo: bool,
+    /// La app dijo qué clase de campo es. Qt pide escribir al abrir una ventana aunque no haya ninguno, y entonces no lo dice.
+    tipo: bool,
     pista: u32,
     uso: u32,
     vacio: bool,
@@ -86,6 +88,7 @@ impl Dispatch<ZwpInputMethodV2, ()> for E {
                 s.antes = Some(t.chars().rev().take(60).collect::<Vec<_>>().into_iter().rev().collect());
             }
             metodo::Event::ContentType { hint, purpose } => {
+                s.tipo = true;
                 let (p, u) = (numero(hint), numero(purpose));
                 if (s.pista, s.uso) != (p, u) {
                     (s.pista, s.uso) = (p, u);
@@ -99,7 +102,9 @@ impl Dispatch<ZwpInputMethodV2, ()> for E {
                     m.antes_cursor = s.antes_cursor;
                 }
                 let cambio = std::mem::take(&mut s.cambio_tipo);
-                if std::mem::take(&mut s.pedido) {
+                if s.activo && !s.tipo {
+                    // Todavía no hay campo: se espera a que lo diga, o a que la app pida el teclado.
+                } else if std::mem::take(&mut s.pedido) {
                     let c = clase(s.pista, s.uso);
                     // Sin estas señales el campo es un nombre de usuario, una búsqueda…: no se corrige ni se aprende.
                     let (mayus, corrige, vacio) = (c == "texto" && s.pista & 4 != 0, s.pista & 3 != 0, s.vacio);

@@ -1,3 +1,10 @@
+libilos-keyboard (0.2.1) unstable; urgency=medium
+
+  * Intro es una flecha en los textos; la palomita queda para terminar, y al tocarla el teclado se esconde
+  * No aparece ni deja su botón en apps donde no hay dónde escribir
+
+ -- LibilOS <libilos@localhost>  Sat, 02 Jan 2027 09:45:28 -0600
+
 libilos-keyboard (0.2.0) unstable; urgency=medium
 
   * Hecho de nuevo en Rust sobre libilos-ui: ya no carga Qt y ocupa la mitad de memoria
